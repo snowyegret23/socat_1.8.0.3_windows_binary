@@ -23,4 +23,4 @@ jobs:
         with:
           name: socat-windows-msys2-x86_64
           path: dist
-      - run: tr -d '\\r' < dist/verification.txt | grep -x 'socat artifact transfer'
+      - run: sed 's/[[:cntrl:]]$//' dist/verification.txt | grep -x 'socat artifact transfer'
