@@ -10,7 +10,7 @@ jobs:
       - name: Create harmless verification marker
         shell: pwsh
         run: Set-Content verification.txt 'socat artifact transfer'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: socat-windows-msys2-x86_64
           path: verification.txt
@@ -23,4 +23,4 @@ jobs:
         with:
           name: socat-windows-msys2-x86_64
           path: dist
-      - run: grep -x 'socat artifact transfer' dist/verification.txt
+      - run: tr -d '\\r' < dist/verification.txt | grep -x 'socat artifact transfer'
