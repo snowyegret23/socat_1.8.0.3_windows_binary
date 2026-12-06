@@ -1,107 +1,26 @@
-name: windows-build-and-release
-
+name: Verify Windows to Linux artifact transfer
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "v*"
-
 permissions:
-  contents: write
-
+  contents: read
 jobs:
   build:
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: MSYS
-          update: true
-          install: >-
-            base-devel
-            gcc
-            make
-            autoconf
-            automake
-            libtool
-            pkgconf
-            git
-            tar
-            gzip
-            p7zip
-
-      - name: resolve-version
-        id: ver
-        run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            v="${GITHUB_REF_NAME#v}"
-          else
-            if [[ -f "socat-1.8.0.3/VERSION" ]]; then
-              v="$(tr -d '\r\n' < socat-1.8.0.3/VERSION)"
-            else
-              v="1.8.0.3"
-            fi
-          fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-
-      - name: build
-        run: |
-          set -euo pipefail
-          cd socat-1.8.0.3
-          chmod +x configure || true
-          ./configure
-          make -j2
-
-      - name: package
-        run: |
-          set -euo pipefail
-          v="${{ steps.ver.outputs.version }}"
-          mkdir -p out/bin
-          exe_path="$(find socat-1.8.0.3 -maxdepth 3 -type f -name 'socat.exe' | head -n 1 || true)"
-          if [[ -z "$exe_path" ]]; then
-            exe_path="$(find socat-1.8.0.3 -maxdepth 3 -type f -name 'socat' | head -n 1 || true)"
-          fi
-          if [[ -z "$exe_path" ]]; then
-            echo "socat binary not found"
-            exit 1
-          fi
-          cp "$exe_path" "out/bin/socat.exe"
-
-          deps="$(ldd out/bin/socat.exe | awk '{print $3}' | grep -E '^/usr/bin/' || true)"
-          for p in $deps; do
-            if [[ -f "$p" ]]; then
-              cp -f "$p" out/bin/
-            fi
-          done
-
-          cd out
-          7z a -tzip "socat-${v}-windows-msys2-x86_64.zip" "bin/*"
-
+      - name: Create harmless verification marker
+        shell: pwsh
+        run: Set-Content verification.txt 'socat artifact transfer'
       - uses: actions/upload-artifact@v4
         with:
           name: socat-windows-msys2-x86_64
-          path: out/socat-*-windows-msys2-x86_64.zip
-
-  release:
+          path: verification.txt
+          if-no-files-found: error
+  verify-download:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: socat-windows-msys2-x86_64
           path: dist
-
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.zip
-          generate_release_notes: true
+      - run: grep -x 'socat artifact transfer' dist/verification.txt
